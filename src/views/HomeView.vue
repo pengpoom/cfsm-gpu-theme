@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NodeData } from '@/stores/nodes'
 import { Icon } from '@iconify/vue'
-import { useDebounceFn } from '@vueuse/core'
+import { useDebounceFn, useResizeObserver } from '@vueuse/core'
 import { computed, defineAsyncComponent, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
+import { gpuNumber, parseGpuInfo } from '@/utils/gpuHelper'
 import { isNodeInGroup, parseNodeGroups } from '@/utils/groupHelper'
 import { isRegionMatch } from '@/utils/regionHelper'
 
@@ -24,6 +25,9 @@ const NodeGeneralCards = defineAsyncComponent(() => import('@/components/NodeGen
 const NodeList = defineAsyncComponent(() => import('@/components/NodeList.vue'))
 const PingChart = defineAsyncComponent(() => import('@/components/PingChart.vue'))
 
+const MAS_NODE_NAME_REGEX = /^mas[248]?$/i
+const NODE_MASONRY_MIN_WIDTH = 300
+const NODE_MASONRY_GAP = 12
 const nodeItemStaggerMs = 35
 const nodeItemStaggerLimit = 12
 
@@ -108,6 +112,52 @@ const nodeList = computed(() => {
     return filtered
   // 稳定排序：在线节点在前、离线节点在后，组内保持原有顺序
   return [...filtered].sort((a, b) => (a.online === b.online ? 0 : a.online ? -1 : 1))
+})
+
+const nodeMasonryContainer = ref<HTMLElement | null>(null)
+const nodeMasonryWidth = ref(typeof window === 'undefined' ? 1200 : window.innerWidth)
+
+useResizeObserver(nodeMasonryContainer, (entries) => {
+  const width = entries[0]?.contentRect.width
+  if (width)
+    nodeMasonryWidth.value = width
+})
+
+const nodeMasonryColumnCount = computed(() => Math.max(
+  1,
+  Math.floor((nodeMasonryWidth.value + NODE_MASONRY_GAP) / (NODE_MASONRY_MIN_WIDTH + NODE_MASONRY_GAP)),
+))
+
+const nodeMasonryStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${nodeMasonryColumnCount.value}, minmax(0, 1fr))`,
+}))
+
+/** 根据卡片内容估算高度，保持首行顺序并把后续节点放入当前最矮列。 */
+function estimateNodeCardHeight(node: NodeData): number {
+  const gpuList = parseGpuInfo(node.gpu_info)
+  const pingHeight = MAS_NODE_NAME_REGEX.test(node.name.trim()) ? 0 : 56
+  const gpuHeight = gpuList.length
+    ? 42 + gpuList.reduce((height, gpu) => height + (gpuNumber(gpu.mem_total) ? 44 : 56), 0)
+    : 0
+  return 224 + pingHeight + gpuHeight
+}
+
+const nodeMasonryColumns = computed(() => {
+  const count = nodeMasonryColumnCount.value
+  const columns: NodeData[][] = []
+  const heights: number[] = []
+  for (let index = 0; index < count; index++) {
+    columns.push([])
+    heights.push(0)
+  }
+
+  for (const node of nodeList.value) {
+    const shortestHeight = Math.min(...heights)
+    const target = heights.indexOf(shortestHeight)
+    columns[target]!.push(node)
+    heights[target] = (heights[target] ?? 0) + estimateNodeCardHeight(node) + NODE_MASONRY_GAP
+  }
+  return columns
 })
 
 const selectedPingNode = computed(() => {
@@ -224,23 +274,30 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
             </div>
           </div>
           <TabsContent :key="appStore.nodeSelectedGroup" :value="appStore.nodeSelectedGroup" class="pointer-events-auto">
-            <TransitionGroup
+            <div
               v-if="nodeList.length !== 0 && appStore.nodeViewMode === 'card'"
-              :appear="!appStore.disablePageAnimation"
-              :css="!appStore.disablePageAnimation"
-              name="node-card-switch"
-              tag="div"
-              class="gap-3 grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]"
+              ref="nodeMasonryContainer"
+              class="grid items-start gap-3"
+              :style="nodeMasonryStyle"
             >
-              <div
-                v-for="(node, index) in nodeList"
-                :key="getNodeItemTransitionKey(node)"
-                class="min-w-0"
-                :style="getNodeItemTransitionStyle(index)"
+              <TransitionGroup
+                v-for="(column, columnIndex) in nodeMasonryColumns" :key="`${appStore.nodeSelectedGroup}-${columnIndex}`"
+                :appear="!appStore.disablePageAnimation"
+                :css="!appStore.disablePageAnimation"
+                name="node-card-switch"
+                tag="div"
+                class="flex min-w-0 flex-col gap-3"
               >
-                <NodeCard :node="node" @click="handleNodeClick(node)" @ping-click="handlePingClick" />
-              </div>
-            </TransitionGroup>
+                <div
+                  v-for="(node, index) in column"
+                  :key="getNodeItemTransitionKey(node)"
+                  class="min-w-0"
+                  :style="getNodeItemTransitionStyle(index)"
+                >
+                  <NodeCard :node="node" @click="handleNodeClick(node)" @ping-click="handlePingClick" />
+                </div>
+              </TransitionGroup>
+            </div>
             <NodeList
               v-else-if="nodeList.length !== 0 && appStore.nodeViewMode === 'list'"
               :nodes="nodeList"

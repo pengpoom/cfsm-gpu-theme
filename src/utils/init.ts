@@ -133,7 +133,7 @@ class InitManager {
           const rawSamples: LiveSample[] = (update.samples ?? []).map(s => ({
             serverId: update.serverId,
             ts: normalizeSampleTimestamp(s.ts, Date.now()),
-            data: s.payload ?? s.data ?? {},
+            data: s.data ?? s.payload ?? s.metrics ?? {},
           }))
           if (!rawSamples.length)
             continue
@@ -206,6 +206,8 @@ class InitManager {
         status.connections_udp = current.connections_udp
       if (!sampleHasField(sample.data, 'gpu'))
         status.gpu = current.gpu
+      if (!sampleHasField(sample.data, 'gpu_info'))
+        status.gpu_info = current.gpu_info
       if (!sampleHasField(sample.data, 'temp'))
         status.temp = current.temp
       if (!sampleHasField(

@@ -1,6 +1,7 @@
 import type { Client, NodeStatus, NodeStatusPing } from '@/utils/rpc'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { mergeGpuInfoJson } from '@/utils/gpuHelper'
 import { parseNodeGroups } from '@/utils/groupHelper'
 
 /** 流量限制类型 */
@@ -85,6 +86,7 @@ interface StatusData {
   time: string
   cpu: number
   gpu: number
+  gpu_info?: string
   ram: number
   swap: number
   load: number
@@ -241,6 +243,7 @@ const useNodesStore = defineStore('nodes', () => {
       time: status.time,
       cpu: status.cpu,
       gpu: status.gpu,
+      gpu_info: status.gpu_info === undefined ? node.gpu_info : mergeGpuInfoJson(node.gpu_info, status.gpu_info),
       ram: status.ram,
       swap: status.swap,
       load: status.load,
@@ -271,6 +274,7 @@ const useNodesStore = defineStore('nodes', () => {
       time: status.time,
       cpu: status.cpu,
       gpu: status.gpu,
+      gpu_info: status.gpu_info,
       ram: status.ram,
       swap: status.swap,
       load: status.load,
@@ -496,6 +500,7 @@ const useNodesStore = defineStore('nodes', () => {
           time: currentNode.time,
           cpu: currentNode.cpu,
           gpu: currentNode.gpu,
+          gpu_info: currentNode.gpu_info,
           ram: currentNode.ram,
           swap: currentNode.swap,
           load: currentNode.load,

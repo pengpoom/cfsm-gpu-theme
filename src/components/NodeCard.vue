@@ -2,6 +2,7 @@
 import type { NodeData } from '@/stores/nodes'
 import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
+import GpuMetrics from '@/components/GpuMetrics.vue'
 import { Badge } from '@/components/ui/badge'
 import { CardX } from '@/components/ui/card-x'
 import { DataTooltip } from '@/components/ui/data-tooltip'
@@ -22,6 +23,8 @@ const emit = defineEmits<{
   click: []
   pingClick: [node: NodeData]
 }>()
+
+const MAS_NODE_NAME_REGEX = /^mas[248]?$/i
 
 const appStore = useAppStore()
 const nodesStore = useNodesStore()
@@ -47,6 +50,9 @@ const canViewPrice = computed(() => appStore.canViewPrice)
 const priceTags = computed(() => getPriceTags(props.node, appStore.lang, canViewPrice.value))
 const remainingTimeTagClass = computed(() => getRemainingTimeTagClass(props.node))
 const customTags = computed(() => getCustomTags(props.node))
+// 自用主题：国内 Mas 计算节点不展示参考价值较低的三网延迟与丢包。
+const isMasNode = computed(() => MAS_NODE_NAME_REGEX.test(props.node.name.trim()))
+const showThreeNetDetails = computed(() => nodesStore.showThreeNetDetails && !isMasNode.value)
 
 const {
   latencyRenderBars,
@@ -66,7 +72,7 @@ function openPingDialog() {
 <template>
   <CardX
     hoverable
-    class="node-card h-full w-full cursor-pointer border-none shadow-[0_0_0_1px] shadow-transparent transition-all duration-200 rounded-md bg-background/60 hover:bg-background hover:shadow-emerald-600/10 hover:shadow-[0_0_20px,0_0_0_1px] hover:-translate-y-0.5 hover:z-1"
+    class="node-card w-full cursor-pointer border-none shadow-[0_0_0_1px] shadow-transparent transition-all duration-200 rounded-md bg-background/60 hover:bg-background hover:shadow-emerald-600/10 hover:shadow-[0_0_20px,0_0_0_1px] hover:-translate-y-0.5 hover:z-1"
     :class="[pickSurfaceClass('', 'backdrop-blur-sm'), !props.node.online && 'shadow-[0_0_0_1px] !shadow-red-600/20']"
     @click="emit('click')"
   >
@@ -184,6 +190,9 @@ function openPingDialog() {
             </DataTooltip>
           </div>
         </div>
+
+        <GpuMetrics :gpu-info="props.node.gpu_info" />
+
         <div class="relative text-[11px] text-muted-foreground">
           <div
             v-if="!props.node.online"
@@ -225,7 +234,7 @@ function openPingDialog() {
               <div class="border-t-2 border-dotted border-gray-500/10 mx-2 flex-1" />
               <DataTooltip placement="left" :content="expiredDate" content-class="whitespace-nowrap right-0 mr-0">
                 <span class="truncate flex flex-row gap-1">
-                  <template v-for="(tag, index) in priceTags" :key="tag">
+                  <template v-for="(tag, index) in priceTags" :key="`${tag.text}-${index}`">
                     <span class="inline-flex flex-row gap-1 items-center">
                       <template v-if="tag.highlightValue">
                         <span>{{ tag.prefix }}</span>
@@ -241,7 +250,7 @@ function openPingDialog() {
                 </span>
               </DataTooltip>
             </div>
-            <div class="flex items-center justify-between">
+            <div v-if="!isMasNode" class="flex items-center justify-between">
               <span class="truncate">
                 三网
               </span>
@@ -262,7 +271,7 @@ function openPingDialog() {
                 N/A
               </div>
             </div>
-            <template v-if="nodesStore.showThreeNetDetails">
+            <template v-if="showThreeNetDetails">
               <div class="grid grid-cols-6 gap-x-3">
                 <div
                   role="button" tabindex="0"

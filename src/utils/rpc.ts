@@ -62,6 +62,8 @@ export interface NodeStatus {
   time: string
   cpu: number
   gpu: number
+  /** 已规范化的逐卡 GPU 数据；增量样本未上报时保持 undefined。 */
+  gpu_info?: string
   ram: number
   ram_total: number
   swap: number

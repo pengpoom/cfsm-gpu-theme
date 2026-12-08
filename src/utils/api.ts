@@ -1,6 +1,7 @@
 import type { CurrencyCode } from '@/utils/financeHelper'
 import type { Client, NodeStatus, NodeStatusPing, PingRecord, PingWindowPoint, StatusRecord } from '@/utils/rpc'
 import { isSupportedCurrency, normalizedCurrencyMap } from '@/utils/financeHelper'
+import { getGpuName, normalizeGpuInfo } from '@/utils/gpuHelper'
 import { requestTurnstileToken } from '@/utils/turnstile'
 
 const ONLINE_THRESHOLD_MS = 5 * 60 * 1000
@@ -209,6 +210,7 @@ export interface LatestReportSample {
   ts?: number | string
   payload?: Record<string, unknown>
   data?: Record<string, unknown>
+  metrics?: Record<string, unknown>
 }
 
 export interface LatestReportUpdate {
@@ -470,41 +472,6 @@ export function adaptThemeOptions(value: unknown): ThemeSettings {
 function finiteNumber(value: unknown): number {
   const number = Number.parseFloat(String(value ?? 0))
   return Number.isFinite(number) ? number : 0
-}
-
-function parseGpuInfo(raw: unknown): Array<{ id?: number | string, name?: string, info?: string }> {
-  if (!raw)
-    return []
-  if (Array.isArray(raw))
-    return raw as Array<{ id?: number | string, name?: string, info?: string }>
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed : []
-    }
-    catch { return [] }
-  }
-  return []
-}
-
-function getGpuName(raw: unknown): string {
-  const list = parseGpuInfo(raw)
-  if (list.length > 0)
-    return list.map(g => g.name || g.id || 'GPU').join(' / ')
-  return String(raw ?? '')
-}
-
-function normalizeGpuInfo(raw: unknown): string {
-  if (!raw)
-    return ''
-  if (typeof raw === 'string') {
-    if (raw.startsWith('[') || raw.startsWith('{'))
-      return raw
-    return JSON.stringify([{ name: raw }])
-  }
-  if (Array.isArray(raw))
-    return JSON.stringify(raw)
-  return String(raw)
 }
 
 function numberField(source: Record<string, unknown>, ...keys: string[]): number {
@@ -1145,6 +1112,7 @@ export function adaptServer(server: CfServer, apiIndex: number): AdaptedServer {
       time: updatedAt ? new Date(updatedAt).toISOString() : '',
       cpu: finiteNumber(server.cpu),
       gpu: finiteNumber(server.gpu),
+      gpu_info: server.gpu_info === undefined ? undefined : normalizeGpuInfo(server.gpu_info),
       ram: finiteNumber(server.ram_used) * MB,
       ram_total: finiteNumber(server.ram_total) * MB,
       swap: finiteNumber(server.swap_used) * MB,

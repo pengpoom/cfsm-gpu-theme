@@ -3,6 +3,7 @@ import type { CurrencyCode } from '@/utils/financeHelper'
 import { Icon } from '@iconify/vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import GpuMetrics from '@/components/GpuMetrics.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CardX } from '@/components/ui/card-x'
@@ -12,30 +13,13 @@ import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
 import { getApiAssetUrl } from '@/utils/api'
 import * as financeHelper from '@/utils/financeHelper'
+import { gpuModelSummary, parseGpuInfo } from '@/utils/gpuHelper'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, formatUptimeWithFormat } from '@/utils/helper'
 import { subscribeNodeLive } from '@/utils/init'
 import { getTrafficUsed, getTrafficUsedPercentage, showTrafficProgress } from '@/utils/nodeHelper'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { formatPrice, getBillingCycleText, getExpireText, getExpireTextClass } from '@/utils/tagHelper'
-
-interface GpuInfo {
-  id?: number | string
-  name?: string
-  info?: string
-}
-
-function parseGpuInfo(raw: string | undefined): GpuInfo[] {
-  if (!raw)
-    return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  }
-  catch {
-    return []
-  }
-}
 
 const LoadChart = defineAsyncComponent(() => import('@/components/LoadChart.vue'))
 const PingChart = defineAsyncComponent(() => import('@/components/PingChart.vue'))
@@ -234,19 +218,7 @@ const metricCards = computed<MetricCard[]>(() => {
 
 const gpuInfoList = computed(() => parseGpuInfo(data.value?.gpu_info))
 
-const gpuDisplayText = computed(() => {
-  const list = gpuInfoList.value
-  if (list.length === 0)
-    return data.value?.gpu_name || '-'
-  return list.map((g) => {
-    let text = g.name || `GPU #${g.id ?? ''}`
-    if (g.info !== undefined && g.info !== null && g.info !== '') {
-      const pct = Number.parseFloat(String(g.info))
-      text += ` (${Number.isFinite(pct) ? `${pct.toFixed(1)}%` : g.info})`
-    }
-    return text
-  }).join(' | ')
-})
+const gpuDisplayText = computed(() => gpuModelSummary(data.value?.gpu_info) || data.value?.gpu_name || '-')
 
 const hardwareInfo = computed<InfoItem[]>(() => [
   { label: 'CPU', value: data.value ? `${data.value.cpu_name} (x${data.value.cpu_cores})` : '-', icon: 'icon-park-outline:cpu' },
@@ -456,6 +428,19 @@ const trafficProgressStyle = computed(() => ({
           </div>
         </CardX>
       </div>
+
+      <CardX
+        v-if="gpuInfoList.length" title="GPU 状态" size="small"
+        class="group mx-4 border-none transition-all rounded-md"
+        :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+      >
+        <template #header-extra>
+          <Badge variant="outline" class="text-[11px] !rounded text-muted-foreground">
+            {{ gpuInfoList.length }} 卡
+          </Badge>
+        </template>
+        <GpuMetrics :gpu-info="data.gpu_info" detailed />
+      </CardX>
 
       <LoadChart :uuid="data.uuid" class="px-4" />
       <PingChart :uuid="data.uuid" class="px-4" />
